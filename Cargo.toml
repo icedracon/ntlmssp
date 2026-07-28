@@ -1,0 +1,22 @@
+[package]
+name = "ntlmssp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+description = "Pure-Rust NTLM / NTLMSSP (MS-NLMP): NEGOTIATE/CHALLENGE/AUTHENTICATE with NTLMv2, the MIC, key exchange, and RC4 sign+seal — no FFI. Drives SMB/HTTP/DCE-RPC auth from any platform."
+license = "MIT"
+repository = "https://github.com/icedracon/ntlmssp"
+documentation = "https://docs.rs/ntlmssp"
+readme = "README.md"
+keywords = ["ntlm", "ntlmssp", "authentication", "smb", "windows"]
+categories = ["authentication", "parser-implementations", "os::windows-apis"]
+
+[dependencies]
+thiserror = "2"
+md4 = "0.10"
+md-5 = "0.10"
+hmac = "0.12"
+rand = "0.8"
+
+[badges]
+maintenance = { status = "actively-developed" }
