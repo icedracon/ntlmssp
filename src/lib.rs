@@ -1,4 +1,4 @@
-//! NTLM (MS-NLMP) — the impacket `ntlm` equivalent. Implements NTLMSSP NEGOTIATE /
+//! NTLM (MS-NLMP) — a from-scratch Rust implementation. Implements NTLMSSP NEGOTIATE /
 //! CHALLENGE / AUTHENTICATE with NTLMv2, key exchange, and the MIC, so it can drive both
 //! authenticated DCE/RPC and SMB session setup.
 //!
