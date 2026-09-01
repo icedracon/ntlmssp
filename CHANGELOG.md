@@ -7,6 +7,25 @@ project adheres to [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-09-01
+
+### Security
+
+- Validate the complete 16-byte NTLM sealing signature, including version and
+  expected sequence number, and reject checked-range overflow before slicing a
+  hostile PDU.
+- Reject out-of-range NTLM challenge target-info descriptors instead of
+  silently treating them as empty.
+- Zeroize RC4 state, directional signing/sealing keys, and sequence state on
+  drop.
+- Bound `zeroize` to its Rust-1.74-compatible 1.8 line so the declared MSRV
+  remains enforceable after upstream adopted the 2024 edition.
+
+### Added
+
+- Add the fallible `Rc4::try_new` constructor for callers that accept dynamic
+  key material; empty keys now have an explicit error path.
+
 ### Notes
 - **Tier-1 crate stability audit in progress.** Every icedracon Rust crate
   that talks to Windows over the wire depends on this NTLMSSP client

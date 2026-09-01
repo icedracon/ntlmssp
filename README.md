@@ -15,11 +15,14 @@ DCE/RPC.
 - Build the three NTLMSSP messages (Type 1/2/3) with NTLMv2, target-info, and the MIC.
 - Authenticate from a **password** or directly from an **NT hash** (pass-the-hash).
 - `SealState`: RC4-based per-message sign+seal (the sealed-RPC / packet-privacy primitive),
-  with directional keys derived from the exported session key.
+  with directional keys derived from the exported session key, exact signature/sequence
+  validation, and zero-on-drop state.
 - Parse a server CHALLENGE (Type 2) into its fields (server challenge, target info).
 - Crypto building blocks: `md4`, `nt_owf_v2`, and a NetNTLMv2 extractor
   (`netntlmv2_from_type3`) that yields a hashcat `-m 5600` string from a captured Type 3.
 - Verified against the MS-NLMP §4.2.4 NTLMv2 test vector.
+- Hostile challenge offsets and sealing ranges fail closed; dynamic RC4 callers can use
+  `Rc4::try_new` to reject an empty key without panicking.
 
 ## Example
 

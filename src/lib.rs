@@ -9,6 +9,7 @@ use hmac::{Hmac, Mac};
 use md4::{Digest, Md4};
 use md5::Md5;
 use rand::RngCore;
+use zeroize::Zeroize;
 
 pub mod flags {
     pub const NEGOTIATE_UNICODE: u32 = 0x0000_0001;
@@ -34,8 +35,34 @@ pub struct Rc4 {
     j: u8,
 }
 
+impl Drop for Rc4 {
+    fn drop(&mut self) {
+        self.s.zeroize();
+        self.i.zeroize();
+        self.j.zeroize();
+    }
+}
+
 impl Rc4 {
+    /// Construct RC4 state from a non-empty key.
+    pub fn try_new(key: &[u8]) -> Result<Self> {
+        if key.is_empty() {
+            return Err(NtlmError::InvalidKey("empty RC4"));
+        }
+        Ok(Self::new_unchecked(key))
+    }
+
+    /// Construct RC4 state from a non-empty key.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `key` is empty. Call [`Rc4::try_new`] for dynamic input.
+    #[track_caller]
     pub fn new(key: &[u8]) -> Self {
+        Self::try_new(key).expect("RC4 key must not be empty")
+    }
+
+    fn new_unchecked(key: &[u8]) -> Self {
         let mut s = [0u8; 256];
         for (i, b) in s.iter_mut().enumerate() {
             *b = i as u8;
@@ -89,6 +116,15 @@ pub struct SealState {
     server_seq: u32,
 }
 
+impl Drop for SealState {
+    fn drop(&mut self) {
+        self.client_sign.zeroize();
+        self.server_sign.zeroize();
+        self.client_seq.zeroize();
+        self.server_seq.zeroize();
+    }
+}
+
 impl SealState {
     pub fn new(exported: &[u8; 16]) -> Self {
         SealState {
@@ -129,17 +165,22 @@ impl SealState {
         stub_len: usize,
         signature: &[u8],
     ) -> Result<Vec<u8>> {
+        let stub_end = stub_off.checked_add(stub_len).ok_or(NtlmError::Truncated)?;
         let sealed = pdu_no_sig
-            .get(stub_off..stub_off + stub_len)
+            .get(stub_off..stub_end)
             .ok_or(NtlmError::Truncated)?;
         let plaintext = self.server_rc4.apply(sealed);
         let mut msg = pdu_no_sig.to_vec();
-        msg[stub_off..stub_off + stub_len].copy_from_slice(&plaintext);
+        msg[stub_off..stub_end].copy_from_slice(&plaintext);
         let seq = self.server_seq;
         let mut sig_input = seq.to_le_bytes().to_vec();
         sig_input.extend_from_slice(&msg);
         let hmac = hmac_md5(&self.server_sign, &sig_input);
-        if signature.len() < 12 || signature[4..12] != hmac[0..8] {
+        if signature.len() != 16
+            || signature[0..4] != 1u32.to_le_bytes()
+            || signature[4..12] != hmac[0..8]
+            || signature[12..16] != seq.to_le_bytes()
+        {
             return Err(NtlmError::BadMessage("RPC seal signature"));
         }
         self.server_seq = self.server_seq.wrapping_add(1);
@@ -153,6 +194,8 @@ pub enum NtlmError {
     BadMessage(&'static str),
     #[error("truncated message")]
     Truncated,
+    #[error("invalid key: {0}")]
+    InvalidKey(&'static str),
 }
 type Result<T> = std::result::Result<T, NtlmError>;
 
@@ -222,7 +265,8 @@ pub fn parse_challenge(b: &[u8]) -> Result<Challenge> {
     server_challenge.copy_from_slice(&b[24..32]);
     let ti_len = u16le(b, 40) as usize;
     let ti_off = u32le(b, 44) as usize;
-    let target_info = b.get(ti_off..ti_off + ti_len).unwrap_or(&[]).to_vec();
+    let ti_end = ti_off.checked_add(ti_len).ok_or(NtlmError::Truncated)?;
+    let target_info = b.get(ti_off..ti_end).ok_or(NtlmError::Truncated)?.to_vec();
     Ok(Challenge {
         server_challenge,
         target_info,
@@ -686,6 +730,14 @@ mod tests {
     fn rc4_known_answer() {
         let mut r = Rc4::new(b"Key");
         assert_eq!(hex(&r.apply(b"Plaintext")), "bbf316e8d940af0ad3");
+    }
+
+    #[test]
+    fn rc4_try_new_rejects_empty_key() {
+        assert!(matches!(
+            Rc4::try_new(&[]),
+            Err(NtlmError::InvalidKey("empty RC4"))
+        ));
     }
 
     // seal_pdu MACs the whole PDU-minus-signature and encrypts only the stub. Simulate the
